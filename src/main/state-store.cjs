@@ -13,6 +13,8 @@ const EMPTY_STATE = Object.freeze({
   candidateList: [],
   candidateListCheckedAt: null,
   browserHealth: {},
+  allowedXProfiles: [],
+  xProfileAllowlistInitialized: false,
 });
 
 class StateStore {
@@ -34,6 +36,8 @@ class StateStore {
         pendingRules: Array.isArray(parsed.pendingRules) ? parsed.pendingRules : [],
         candidateList: Array.isArray(parsed.candidateList) ? parsed.candidateList : [],
         browserHealth: parsed.browserHealth && typeof parsed.browserHealth === 'object' ? parsed.browserHealth : {},
+        allowedXProfiles: Array.isArray(parsed.allowedXProfiles) ? parsed.allowedXProfiles : [],
+        xProfileAllowlistInitialized: parsed.xProfileAllowlistInitialized === true,
       };
     } catch (error) {
       if (error.code === 'ENOENT') return structuredClone(EMPTY_STATE);

@@ -1,90 +1,128 @@
-# Informe técnico de Locky Desktop
+# Informe: cómo funciona Locky Desktop
 
-## Propósito y alcance
+**Fecha:** 25 de noviembre de 2026
 
-Locky Desktop es una aplicación local para Windows que aplica reglas de bloqueo de sitios en navegadores configurados. Este informe describe la arquitectura y el comportamiento que aparecen en el código del repositorio al 10 de noviembre de 2026. No afirma que todos los flujos hayan sido comprobados en una instalación real.
+**Base del informe:** código y documentación de este repositorio. Se distingue entre el comportamiento implementado y el que todavía requiere validación en una instalación real.
 
-## Qué hace
+## Resumen
 
-- Mantiene reglas por dominio y por ruta. Una regla de dominio incluye subdominios y rutas; una regla de ruta cubre esa ruta y sus rutas descendientes.
-- Mantiene las reglas y el estado en un archivo JSON local.
-- Deja una regla agregada por el usuario en verificación durante diez minutos. Puede cancelarse durante ese período; al terminar, se consolida y la interfaz ya no permite editarla ni quitarla.
-- Incluye un conjunto inicial de dominios que se carga como reglas consolidadas.
-- Cuando se intenta abrir una página que coincide con una regla, la extensión reporta el intento a Locky. Locky inicia un bloqueo de navegador de siete minutos y muestra una pantalla sobre las ventanas compatibles de Chrome, Brave y Edge.
-- Vigila el estado de la integración con el navegador. Si hay reglas consolidadas y una integración queda ausente o deja de responder, el código intenta cerrar el navegador afectado y mostrar un aviso de reparación.
+Locky Desktop es una aplicación local de Windows que aplica restricciones en navegadores. Tiene dos mecanismos que conviene distinguir:
 
-## Componentes y tecnologías
+1. **Reglas de Locky:** una extensión de navegador bloquea dominios o rutas concretos. La aplicación de escritorio coordina las reglas, conserva el estado y muestra una pantalla de bloqueo sobre algunos navegadores después de un intento.
+2. **Protección DNS de Windows:** un servicio separado filtra categorías de sitios mediante Cloudflare Families y mantiene políticas y reglas de red del sistema. Esta capa no usa la lista individual de reglas de Locky y puede afectar otros programas que consultan DNS.
 
-| Componente | Tecnología | Función |
-|---|---|---|
-| Aplicación de escritorio | Electron, Node.js y JavaScript | Ventana de configuración, estado, reglas, temporizadores, IPC y coordinación local. El proyecto usa módulos CommonJS y ES modules. |
-| Interfaz | HTML, CSS y JavaScript | Panel de reglas, estado de los navegadores y pantalla de bloqueo. |
-| Extensión Chromium | WebExtensions Manifest V3 | Una extensión para Chrome, Brave y Edge. Usa `declarativeNetRequest` para aplicar bloqueos y `webNavigation` para observar intentos de navegación. |
-| Extensión Firefox | WebExtensions | Integra Firefox con el host nativo. El complemento local es temporal y debe cargarse de nuevo tras reiniciar Firefox. La cobertura completa de la pantalla de bloqueo en Firefox aún requiere validación. |
-| Mensajería del navegador | Native Messaging | Canal local entre la extensión y el proceso host registrado en Windows. |
-| Host nativo | C# y .NET Framework incluido en Windows | Recibe mensajes de Native Messaging y los reenvía a Locky por una canalización local con nombre. Al cerrarse la entrada de la extensión, intenta reportar una desconexión. |
-| Canal entre host y escritorio | Named Pipe de Windows | Lleva solicitudes y eventos entre el host nativo y Locky en el mismo equipo; no es un servicio web remoto. |
-| Vigilancia de ventanas | Koffi y API Win32, con auxiliar C# | Detecta ventanas y procesos de Chrome, Brave y Edge; permite ubicar la pantalla de bloqueo sobre cada ventana compatible. |
-| Instalación y políticas | PowerShell, Registro de Windows y tareas programadas | Registra el host por usuario, configura el inicio de Locky y las políticas de navegación privada, y prepara/repara los archivos instalados. |
-| Gestor de paquetes | pnpm | Instala dependencias y ejecuta comandos del proyecto. |
+La aplicación no requiere una cuenta ni sincroniza las reglas con un servidor. Guarda su estado localmente. Sí necesita conectividad para consultar una hora de referencia cuando inicia períodos de verificación o bloqueo.
 
-## Flujo de bloqueo
+## Componentes
 
-1. Locky carga el archivo JSON local y combina las reglas consolidadas con el conjunto inicial.
-2. La aplicación entrega las reglas a la extensión a través de Native Messaging y la Named Pipe local.
-3. La extensión convierte las reglas al formato que entiende el navegador y las instala mediante `declarativeNetRequest`, que puede bloquear antes de cargar la página.
-4. `webNavigation` permite a la extensión identificar una navegación que coincide con una regla.
-5. La extensión notifica el intento al host nativo; el host lo reenvía a Locky.
-6. Locky inicia el período de bloqueo compartido y el auxiliar de ventanas coloca la pantalla de bloqueo sobre las ventanas compatibles.
+| Componente | Función |
+|---|---|
+| Aplicación Electron | Muestra el panel, guarda el estado, administra reglas y temporizadores, y coordina las integraciones locales. |
+| Motor de reglas | Normaliza dominios y rutas y determina si una dirección coincide con una regla. |
+| Extensión Chromium | Aplica las reglas en Chrome, Brave y Edge antes de cargar páginas; informa a Locky de los intentos y de su estado. |
+| Extensión Firefox | Conecta Firefox con el host local y aplica reglas. El complemento distribuido localmente es temporal y debe cargarse nuevamente después de reiniciar Firefox. |
+| Host nativo | Puente en C# que recibe mensajes de Native Messaging del navegador y los reenvía a Locky. |
+| Canalización con nombre | Canal local de Windows entre el host nativo y la aplicación de escritorio. No es un servicio web remoto. |
+| Vigilante de navegadores | Detecta ventanas y procesos de Chrome, Brave y Edge; permite comprobar la integración y posicionar la pantalla superpuesta. |
+| Servicio DNS | Servicio separado de Windows, ejecutado como `LocalSystem`, que mantiene la configuración DNS, el Firewall y ciertas políticas del navegador. |
 
-Las reglas y las URL no se envían a un servidor para ejecutar este flujo.
+## Cómo se bloquea una página con una regla de Locky
 
-## Estado de la extensión y cierre del navegador
+```mermaid
+flowchart LR
+  A[Se solicita una página] --> B[Extensión del navegador]
+  B --> C{¿Coincide con una regla?}
+  C -- No --> D[La navegación continúa]
+  C -- Sí --> E[El navegador bloquea la navegación]
+  E --> F[Extensión informa a Locky por Native Messaging]
+  F --> G[Host nativo reenvía el evento por Named Pipe]
+  G --> H[Locky inicia el bloqueo de 7 minutos]
+  H --> I[Se muestra una ventana sobre el navegador compatible]
+```
 
-Hay dos mecanismos distintos para conocer el estado de la integración:
+La extensión usa `declarativeNetRequest` para instalar reglas de bloqueo en el navegador y `webNavigation` para reconocer la navegación principal que coincide. La aplicación recibe el intento después de que el navegador ya puede bloquear la solicitud; no necesita inspeccionar el tráfico HTTPS.
 
-- **Aviso de desconexión:** el host nativo lee el canal de la extensión. Al terminar la entrada, el código nuevo intenta enviar a Locky un evento de salud negativo con la familia del navegador. Si Locky tiene reglas consolidadas, su manejador de salud puede cerrar ese navegador. Este camino está implementado en el código; su reacción en la instalación del usuario requiere validación práctica.
-- **Latido de respaldo:** la extensión refresca su estado con una alarma de 30 segundos. Locky considera obsoleto el último latido tras 45 segundos. Un navegador nuevo tiene una gracia de 15 segundos para completar la conexión; la sincronización de reglas también tiene una gracia propia. Este respaldo cubre fallos en los que no llega el aviso de desconexión.
+Cuando la extensión no puede comunicarse con Locky, activa una regla temporal de emergencia que bloquea las navegaciones principales a páginas web HTTP y HTTPS. Al reconectarse y sincronizar correctamente las reglas, la extensión retira esa protección temporal. Si la integración deja de responder durante más de 45 segundos, o no completa el primer contacto dentro del margen de 15 segundos, Locky marca esa integración como defectuosa y puede cerrar solo el navegador afectado mientras haya reglas consolidadas.
 
-El cierre solo se aplica cuando hay reglas consolidadas. Las reglas pendientes todavía no activan la protección. El cierre se ejecuta por familia de navegador y usa `taskkill.exe` en Windows.
+## Tipos y ciclo de vida de las reglas
 
-## Vigilancia periódica de ventanas
+- **Regla de dominio:** cubre el dominio, sus subdominios y todas sus rutas. Por ejemplo, una regla para `ejemplo.com` también coincide con `www.ejemplo.com`.
+- **Regla de ruta:** cubre una ruta específica y sus descendientes dentro de un dominio. No bloquea las demás rutas del dominio.
+- Las direcciones se normalizan: los dominios quedan en minúsculas, se aceptan solo direcciones HTTP o HTTPS y se quitan barras finales innecesarias de las rutas.
+- Las reglas añadidas manualmente permanecen **pendientes durante diez minutos**. Se pueden cancelar durante ese período. Después se consolidan y la interfaz ya no ofrece controles para editarlas o retirarlas.
+- La lista inicial que trae el producto se aplica automáticamente como reglas consolidadas. La interfaz no muestra sus dominios ni pide aprobarlos uno por uno.
 
-La vigilancia de ventanas no detecta cada cambio de pestaña ni reemplaza `webNavigation`. Usa Koffi/API Win32 para enumerar las ventanas y mantener actualizados sus límites y estado visible, necesarios para verificar el navegador y colocar la pantalla de bloqueo. Según ADR 0005, revisa cada 500 ms cuando detecta un navegador y cada 3 segundos cuando no hay navegadores abiertos. Esta periodicidad es independiente del aviso push de desconexión de la extensión.
+### Punto de código por revisar
 
-## Hora y períodos
+`consolidateExpiredRules` en `src/domain/locky-state.js` devuelve, al consolidar reglas vencidas, un objeto con `rules` y `pendingRules`, pero no copia las demás propiedades del estado. Como `src/main.cjs` guarda ese objeto, una consolidación podría descartar campos como `browserHealth`, el bloqueo activo y los metadatos de la lista inicial. Este informe registra el comportamiento observado en el código; no se ejecutó una prueba de ese escenario.
 
-El estado de verificación y el bloqueo usan marcas de tiempo en el estado local. Para iniciar o confirmar períodos, la aplicación consulta servicios HTTPS de hora de Microsoft, Cloudflare o Google. Según la descripción del producto, esas consultas no incluyen reglas ni historial de navegación. Sin hora confirmada, la aplicación no inicia el período de verificación de una regla nueva.
+El estado se guarda en un archivo JSON local. En la instalación observada durante esta revisión, el ejecutable está bajo `C:\Program Files\Locky Desktop` y el estado del usuario está en `%APPDATA%\locky-desktop\locky-state.json`. La ubicación puede variar si se configura otra ruta para el entorno de pruebas.
+
+## Bloqueo del navegador y temporizadores
+
+Al recibir un intento que coincide con una regla, Locky inicia un período compartido de **siete minutos**. Si ya hay un período activo, un nuevo intento no lo extiende. Cerrar los navegadores no cancela el temporizador. Locky supervisa las ventanas y vuelve a mostrar la pantalla sobre un navegador compatible que se abra mientras siga activo el período.
+
+Esta pantalla es una ventana superpuesta al navegador; no bloquea la sesión de Windows ni todas las aplicaciones. El resto del escritorio sigue disponible. El botón para cerrar navegadores cierra los navegadores protegidos y oculta la superposición, pero el temporizador continúa.
+
+Locky obtiene la hora de referencia mediante solicitudes HTTPS a Microsoft, Cloudflare o Google. No incluye las reglas ni el historial de navegación en esas solicitudes. Si no consigue confirmar la hora, no inicia períodos nuevos y mantiene el estado pendiente hasta poder comprobarla.
+
+## Protección DNS de Windows
+
+La protección DNS es independiente de las reglas individuales de Locky:
+
+- El instalador configura el servicio `LockyDnsProtection` para iniciarse con Windows y ejecutarse como `LocalSystem`.
+- El servicio dirige las consultas DNS a Cloudflare Families (`1.1.1.3` y `1.0.0.3`) y restaura esa configuración si detecta cambios de red o de ciertas políticas del Registro.
+- Mantiene reglas del Firewall que restringen DNS clásico y DNS-over-TLS a otros destinos y aplica políticas de navegación privada y DNS de Chrome, Brave y Edge.
+- Reacciona a cambios de red y del Registro, y realiza una comprobación de respaldo cada 45 segundos. Una tarea programada comprueba el servicio y puede repararlo.
+- La configuración inicial del equipo se guarda para que el desinstalador administrativo pueda restaurarla.
+
+Esta capa filtra por las categorías que reconoce Cloudflare Families; no convierte automáticamente cada regla personalizada de Locky en una regla DNS. El DNS-over-HTTPS genérico de aplicaciones sobre HTTPS queda fuera de la cobertura descrita. VPN, redes corporativas, portales cautivos, WSL, Docker y máquinas virtuales pueden necesitar excepciones de adaptador, que reducen la cobertura.
+
+## Navegadores cubiertos y límites
+
+- **Chrome, Brave y Edge:** comparten la extensión Chromium y son los navegadores para los que el repositorio implementa también la supervisión de ventanas y la superposición.
+- **Firefox:** tiene extensión y host nativo, pero la cobertura completa del bloqueo visual requiere validación adicional. La extensión temporal debe recargarse después de reiniciar Firefox.
+- **Opera:** no está configurado ni declarado como navegador protegido.
+- Si la extensión no está presente o deja de responder, Locky puede cerrar el navegador afectado cuando hay reglas consolidadas. No intenta cerrar otras aplicaciones.
+- Un administrador local puede modificar archivos, políticas, tareas o servicios de Windows, o desinstalar el programa. “Consolidada” significa que Locky no ofrece quitar esa regla desde su interfaz; no significa que Windows haga imposible modificarla.
 
 ## Instalación y arranque
 
-El paquete Windows se crea con `pnpm package:win`. El instalador instala en Program Files, registra Native Messaging para el usuario actual, configura el inicio de sesión y políticas privadas, y lanza Locky. El setup local `pnpm setup:dev` registra una instalación basada en el proyecto y requiere cargar manualmente las extensiones desempaquetadas en Chromium; esa carga usa el modo de desarrollador del navegador, pero no define por sí sola el modo de ejecución de la aplicación de escritorio.
+El proyecto declara estos comandos:
 
-Comandos declarados en `package.json`:
+- `pnpm start`: inicia Locky desde el repositorio.
+- `pnpm setup:dev`: configura una integración de desarrollo para el usuario actual.
+- `pnpm package:win`: prepara el paquete de Windows.
+- `pnpm install:win`: instala o repara el paquete; el flujo administrativo configura también la protección DNS del sistema.
 
-- `pnpm start`: inicia la aplicación desde el repositorio.
-- `pnpm setup:dev`: configura la integración local de Windows.
-- `pnpm package:win`: prepara el paquete portable.
-- `pnpm install:win`: instala o repara el paquete en Windows; requiere PowerShell como administrador y la cuenta de usuario que utilizará Locky.
+El instalador registra el host nativo para los navegadores, configura el inicio de Locky al iniciar sesión y aplica políticas de navegador. El paquete instalado puede estar bajo Program Files mientras que los registros de Native Messaging y parte de la configuración son específicos del usuario. En el flujo para una cuenta estándar, algunas políticas y el servicio DNS son de alcance del equipo, y las integraciones de navegador pueden requerir configuración separada para esa cuenta.
 
-## Límites conocidos
+## Datos y privacidad
 
-- La pantalla superpuesta está implementada para Chrome, Brave y Edge. La integración de Firefox existe, pero su flujo completo de bloqueo visual requiere validación.
-- Opera no está configurado ni declarado como navegador protegido.
-- La consolidación impide quitar o cambiar reglas desde la interfaz; no impide que un administrador de Windows altere los archivos o desinstale el programa.
-- El aviso de desconexión del host nativo está en el código, pero este informe no certifica que cierre Brave en una sesión real. Para confirmarlo hay que desactivar la extensión Locky con una regla consolidada activa y observar la instancia instalada.
-- La versión del proyecto indica `0.1.0`; la extensión Chromium declara `0.1.2` y Firefox `0.1.0`.
+- Las reglas, los períodos y el estado de integración se guardan localmente en JSON.
+- La extensión, el host nativo y Locky se comunican mediante interfaces locales de Windows.
+- El código revisado no envía reglas ni historial de navegación a un servicio remoto para aplicar los bloqueos.
+- Las solicitudes HTTPS de hora de referencia sí salen a Internet; se usan solo para obtener la cabecera de fecha.
+- La protección DNS consulta servicios externos para resolver nombres y aplicar su filtrado por categorías.
+
+## Qué se verificó y qué no
+
+Este informe describe el código y los documentos del repositorio revisados el 25 de noviembre de 2026. Durante la revisión también se observó una instalación existente en `C:\Program Files\Locky Desktop` y un archivo de estado de usuario en `%APPDATA%\locky-desktop`. Esa observación confirma las rutas, pero no identifica por sí sola quién instaló Locky ni cuándo.
+
+La revisión del repositorio no sustituye una prueba de navegación en cada navegador o red. En particular, Firefox, la detección de una extensión que deja de responder y la reparación automática del servicio DNS requieren validación en una instalación real. No se ejecutaron pruebas como parte de este informe.
 
 ## Referencias del repositorio
 
-- `README.md`
-- `docs/descripcion-de-locky-desktop.md`
-- `GLOSSARY.md`
-- `docs/adr/0001-periodo-de-verificacion-de-reglas.md`
-- `docs/adr/0002-aplicacion-nativa-coordinada-con-extensiones.md`
-- `docs/adr/0005-vigilancia-local-de-navegadores.md`
 - `src/main.cjs`
-- `src/domain/browser-health.js`
+- `src/domain/rules.js`
+- `src/domain/locky-state.js`
+- `src/main/state-store.cjs`
+- `src/main/blocklist-provider.cjs`
 - `extensions/chromium/service-worker.js`
+- `extensions/firefox/service-worker.js`
 - `install/windows/native-host-launcher.cs`
 - `install/windows/register-browser-hosts.ps1`
+- `install/windows/dns-protection/ProtectionService.cs`
+- `install/windows/dns-protection/README.md`
+- `docs/arquitectura.md`
+- `docs/descripcion-de-locky-desktop.md`

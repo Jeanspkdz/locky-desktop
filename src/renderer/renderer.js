@@ -164,6 +164,7 @@ async function refreshDnsProtection() {
 }
 
 function renderState(state) {
+  renderXAccess(state);
   const browserStates = ['chrome', 'edge', 'brave'].map(family => state.browserHealth?.[family]?.status ?? 'idle');
   const ruleCount = state.ruleCount ?? 0;
   const status = document.querySelector('#status');
@@ -245,3 +246,40 @@ setInterval(() => {
   renderPendingRules(now);
 }, 1000);
 setInterval(() => void refreshDnsProtection(), 15000);
+
+function renderXAccess(state) {
+  const allowed = document.querySelector('#x-allowed-list');
+  if (!allowed) return;
+  allowed.textContent = 'PERFILES\n' + (state.allowedXProfiles ?? []).map(value => '@' + value).join('\n');
+  const pending = document.querySelector('#x-pending-list');
+  pending.replaceChildren();
+  const pendingProfiles = (state.pendingXAccess ?? []).filter(item => item.kind === 'profile');
+  if (pendingProfiles.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'No hay solicitudes pendientes.';
+    pending.append(empty);
+  }
+  for (const entry of pendingProfiles) {
+    const row = document.createElement('p');
+    row.className = 'x-pending-row';
+    row.textContent = `${entry.kind === 'profile' ? '@' : ''}${entry.value} — ${state.clockNow == null ? 'Hora pendiente' : Math.max(0,Math.ceil((entry.consolidatesAt-state.clockNow)/60000)) + ' min'} `;
+    const cancel = document.createElement('button');
+    cancel.className = 'x-cancel-button';
+    cancel.textContent = 'Cancelar';
+    cancel.addEventListener('click', async () => {
+      try { await window.locky.cancelXAccess(entry.id); }
+      catch (error) { document.querySelector('#x-access-message').textContent = error.message; }
+    });
+    row.append(cancel); pending.append(row);
+  }
+}
+document.querySelector('#x-access-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = document.querySelector('#x-access-message');
+  try {
+    const result = await window.locky.addXProfiles({kind: 'profile', value: document.querySelector('#x-access-value').value});
+    message.textContent = `${result.addedCount} incorporaciones pendientes. Se habilitarán después de diez minutos.`;
+    document.querySelector('#x-access-value').value = '';
+  } catch (error) { message.textContent = error.message; }
+});

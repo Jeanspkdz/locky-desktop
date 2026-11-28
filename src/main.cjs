@@ -9,6 +9,9 @@ const { performance } = require('node:perf_hooks');
 const { StateStore } = require('./main/state-store.cjs');
 const { applyApprovedDomains } = require('./main/approved-domains.cjs');
 const { getCandidates } = require('./main/blocklist-provider.cjs');
+const xProfileAccess = require('./domain/x-profile-access.cjs');
+const DEFAULT_X_PROFILES = require('./main/x-profile-defaults.json');
+const xPolicy = require('./domain/x-policy.cjs');
 const { fetchTrustedTime } = require('./main/trusted-time.cjs');
 const { createOverlayController } = require('./main/overlay-controller.cjs');
 const { createBrowserProcessControl } = require('./main/browser-process-control.cjs');
@@ -156,7 +159,11 @@ async function closeBrowserFamily(family) {
 
 async function saveAndPublish(nextState) {
   const previousState = state;
-  const rulesChanged = previousState && nextState.rules !== previousState.rules;
+  const rulesChanged = previousState && (
+    nextState.rules !== previousState.rules
+    || nextState.allowedXProfiles !== previousState.allowedXProfiles
+    || nextState.allowedXSearches !== previousState.allowedXSearches
+  );
   const publishedState = {
     ...nextState,
     revision: (previousState?.revision ?? 0) + 1,
@@ -182,6 +189,7 @@ function publicState() {
     'candidateListApproved',
     'candidateListApprovedAt',
     'candidateListCheckedAt',
+    'xProfileAllowlistInitialized',
   ]) delete visibleState[key];
   return {
     ...visibleState,
@@ -198,6 +206,13 @@ async function checkTimers() {
   try {
     const now = sessionClock?.now();
     if (now !== null && now !== undefined) {
+      const ready = (state.pendingXAccess ?? []).filter(item => item.consolidatesAt <= now);
+      if (ready.length) await saveAndPublish({
+        ...state,
+        allowedXProfiles: [...new Set([...state.allowedXProfiles, ...ready.filter(item => item.kind === 'profile').map(item => item.value)])],
+        allowedXSearches: [],
+        pendingXAccess: state.pendingXAccess.filter(item => item.consolidatesAt > now),
+      });
       const nextState = consolidateExpiredRules(state, now);
       if (nextState !== state) await saveAndPublish(nextState);
     }
@@ -332,10 +347,14 @@ async function handleNativeMessage(message) {
       rulesRevision: state.rulesRevision,
       version: state.version,
       clockReady: Boolean(sessionClock?.ready),
+      allowedXProfiles: state.allowedXProfiles ?? [],
+      allowedXSearches: state.allowedXSearches ?? [],
     };
   }
   if (message.type === 'blocked') {
-    if (!domainRules.findMatchingRule(message.url, state.rules)) return { ok: false, error: 'La URL no coincide con una regla consolidada.' };
+    const xDecision = xPolicy.evaluate(message.url, state.allowedXProfiles, state.allowedXSearches);
+    if (xDecision) return { ok: false, error: 'Esta navegación no activa el bloqueo general.' };
+    if (!domainRules.findMatchingRule(message.url, state.rules, state.allowedXProfiles ?? [])) return { ok: false, error: 'La URL no coincide con una regla consolidada.' };
     await saveAndPublish({
       ...state,
       desktopLock: startDesktopLock(state.desktopLock, Date.now(), runtimeConfig.lockPeriodMs ?? undefined),
@@ -397,7 +416,7 @@ function registerIpc() {
     if (!sessionClock?.ready) throw new Error('Conecta el equipo a internet para iniciar un período de verificación con hora confirmada.');
     const rule = domainRules.normalizeRule(input);
     const allRules = [...state.rules, ...state.pendingRules];
-    domainRules.assertRuleCapacity(allRules, rule);
+    domainRules.assertRuleCapacity(allRules, rule, state.allowedXProfiles ?? []);
     const duplicate = [...state.rules, ...state.pendingRules].some(existing => existing.type === rule.type && existing.host === rule.host && existing.path === rule.path);
     if (duplicate) throw new Error('Esa regla ya existe o está pendiente.');
     const next = addPendingRule(state, { ...rule, id: crypto.randomUUID() }, sessionClock.now());
@@ -410,6 +429,22 @@ function registerIpc() {
     const next = cancelPendingRule(withExpired, ruleId);
     await saveAndPublish(next);
     return next;
+  });
+  ipcMain.handle('x-profiles:add', async (_event, input) => {
+    if (!sessionClock?.ready) throw new Error('Espera a que Locky confirme la hora.');
+    const kind = 'profile';
+    if (input?.kind && input.kind !== kind) throw new Error('Solo se pueden agregar perfiles de X.');
+    const values = xProfileAccess.parseXProfileInputs(input?.value);
+    const pending = state.pendingXAccess ?? [];
+    const existing = state.allowedXProfiles;
+    const fresh = [...new Set(values)].filter(value => !existing.includes(value) && !pending.some(item => item.kind === kind && item.value === value));
+    if (pending.length + fresh.length > 1000) throw new Error('Hay demasiadas incorporaciones pendientes.');
+    await saveAndPublish({ ...state, pendingXAccess: [...pending, ...fresh.map(value => ({ id: crypto.randomUUID(), kind, value, consolidatesAt: sessionClock.now() + 600000 }))] });
+    return { addedCount: fresh.length };
+  });
+  ipcMain.handle('x-profiles:cancel', async (_event, id) => {
+    if (!sessionClock?.ready) throw new Error('Espera a que Locky confirme la hora.');
+    await saveAndPublish({ ...state, pendingXAccess: (state.pendingXAccess ?? []).filter(item => item.id !== id || item.consolidatesAt <= sessionClock.now()) });
   });
   ipcMain.handle('browsers:close', async () => {
     await closeBrowsers();
@@ -531,9 +566,12 @@ if (process.argv.includes('--native-host')) {
       await saveAndPublish({ ...state, browserHealth: resetHealth });
     }
     const blocklist = await getCandidates();
-    const approvedState = applyApprovedDomains(state, blocklist.candidates, blocklist.checkedAt);
-    domainRules.assertRuleSetCapacity([...approvedState.rules, ...approvedState.pendingRules]);
-    if (JSON.stringify(approvedState) !== JSON.stringify(state)) await saveAndPublish(approvedState);
+    const xDomainCandidates = ['x.com', 'twitter.com'].map(domain => ({ domain, categories: ['social'] }));
+    const approvedState = applyApprovedDomains(state, [...blocklist.candidates, ...xDomainCandidates], blocklist.checkedAt);
+    const profileState = xProfileAccess.initializeXProfileAccess(approvedState, DEFAULT_X_PROFILES);
+    const initializedState = profileState.allowedXSearches ? profileState : { ...profileState, allowedXSearches: [], pendingXAccess: [] };
+    domainRules.assertRuleSetCapacity([...initializedState.rules, ...initializedState.pendingRules], initializedState.allowedXProfiles);
+    if (JSON.stringify(initializedState) !== JSON.stringify(state)) await saveAndPublish(initializedState);
     sessionClock = new (await import('./domain/session-clock.js')).SessionClock();
     registerIpc();
     startPipeServer();

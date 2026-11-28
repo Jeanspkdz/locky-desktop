@@ -29,7 +29,7 @@ function indexRules(rules) {
   return index;
 }
 
-function toBrowserRules(rules) {
+function toBrowserRules(rules, allowedXProfiles = []) {
   const pathRules = rules.filter(rule => rule.type === 'path');
   if (pathRules.length > 1000) throw new Error('El navegador admite como máximo 1,000 reglas por ruta.');
   const domainHosts = [...new Set(rules.filter(rule => rule.type === 'domain' && !rule.host.includes('*')).map(rule => rule.host.toLowerCase()))];
@@ -70,6 +70,7 @@ function toBrowserRules(rules) {
       });
     }
   }
+  if (allowedXProfiles.length) browserRules.push({ id: browserRules.length + 1, priority: 3, action: { type: 'allow' }, condition: { requestDomains: ['x.com', 'twitter.com'], resourceTypes: ['main_frame'] } });
   if (browserRules.length > 5000) throw new Error('El navegador admite como máximo 5,000 reglas dinámicas.');
   return browserRules;
 }

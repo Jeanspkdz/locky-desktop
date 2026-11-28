@@ -7,6 +7,11 @@
 - Use `pnpm dlx` instead of `npx` when appropriate.
 - Keep dependency locking in `pnpm-lock.yaml`.
 
+## App changes
+
+- After every application code change, rebuild and reinstall Locky before considering the change complete. Run `pnpm package:win`, then `pnpm install:win`.
+- `pnpm install:win` requires an elevated PowerShell session. If installation cannot complete, state clearly that the installed app does not yet include the change.
+
 ## Agent skills
 
 ### Issue tracker

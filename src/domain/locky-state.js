@@ -23,6 +23,7 @@ export function consolidateExpiredRules(state, now) {
   if (expired.length === 0) return state;
   const existingIds = new Set(state.rules.map(rule => rule.id));
   return {
+    ...state,
     rules: [...state.rules, ...expired.filter(rule => !existingIds.has(rule.id)).map(({ status, createdAt, consolidatesAt, ...rule }) => rule)],
     pendingRules: state.pendingRules.filter(rule => rule.consolidatesAt > now),
   };

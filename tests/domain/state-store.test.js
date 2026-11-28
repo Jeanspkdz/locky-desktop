@@ -36,6 +36,10 @@ test('rules, pending timers, and offline lock expiry survive creating a new stor
     candidateList: [],
     candidateListCheckedAt: null,
     browserHealth: {},
+    allowedXProfiles: ['reactjs'],
+    xProfileAllowlistInitialized: true,
+    allowedXSearches: ['reactjs'],
+    pendingXAccess: [{ kind: 'search', value: 'rust', consolidatesAt: 600000 }],
   };
 
   const store = new StateStore(filePath);

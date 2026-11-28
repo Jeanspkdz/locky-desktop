@@ -24,6 +24,25 @@
       </div></section>
     </div>
     <section class="panel pending-panel" aria-labelledby="pending-title"><div class="pending-heading"><h2 id="pending-title">Reglas pendientes</h2><button id="toggle-pending-rules" class="secondary-button" type="button" aria-expanded="false" aria-controls="pending-list" hidden></button></div><p id="pending-summary" class="pending-summary" hidden></p><div class="rule-list" id="pending-list"><p class="empty">No hay reglas pendientes.</p></div></section>
+    <section class="panel x-access-panel" aria-labelledby="x-title">
+      <header class="x-access-heading">
+        <div><p class="x-access-eyebrow">REGLAS DE X</p><h2 id="x-title">Acceso a X</h2><p class="x-access-description">Elige qué perfiles puedes visitar. Las páginas de cuenta siguen disponibles y las búsquedas permanecen bloqueadas.</p></div>
+        <span class="x-access-badge">Acceso controlado</span>
+      </header>
+      <div class="x-access-grid">
+        <form id="x-access-form" class="x-access-form">
+          <div class="x-form-heading"><h3>Solicitar acceso a perfiles</h3><span>10 MIN</span></div>
+          <label for="x-access-value">Usuario o perfil</label>
+          <textarea id="x-access-value" rows="3" required placeholder="@usuario&#10;https://x.com/usuario"></textarea>
+          <div class="x-form-actions"><span>Una entrada por línea. Se habilita después de diez minutos.</span><button type="submit">Solicitar acceso</button></div>
+          <p id="x-access-message" role="status" aria-live="polite"></p>
+        </form>
+        <div class="x-access-lists">
+          <details class="x-list-card"><summary>Perfiles permitidos</summary><pre id="x-allowed-list"></pre></details>
+          <section class="x-list-card x-pending-card" aria-labelledby="x-pending-title"><div class="x-list-heading"><h3 id="x-pending-title">Solicitudes pendientes</h3><span>En verificación</span></div><div id="x-pending-list"><p class="empty">No hay solicitudes pendientes.</p></div></section>
+        </div>
+      </div>
+    </section>
     <details class="dev-tools"><summary>Herramientas de desarrollo</summary><p>Activa la pantalla de bloqueo para revisar el diseño.</p><button id="simulate">Simular intento bloqueado</button></details>
   </main><script type="module" src="./renderer.js"></script>
 </body></html>

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('locky', {
   getDnsProtectionStatus: () => ipcRenderer.invoke('dns-protection:status'),
   addRule: rule => ipcRenderer.invoke('rules:add', rule),
   cancelRule: id => ipcRenderer.invoke('rules:cancel', id),
+  cancelXAccess: id => ipcRenderer.invoke('x-profiles:cancel', id),
+  addXProfiles: input => ipcRenderer.invoke('x-profiles:add', input),
   closeBrowsers: () => ipcRenderer.invoke('browsers:close'),
   simulateBlockedAttempt: () => ipcRenderer.invoke('lock:demo'),
   onStateChanged: callback => ipcRenderer.on('state:changed', (_event, state) => callback(state)),

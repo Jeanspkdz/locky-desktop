@@ -1,3 +1,4 @@
+if (typeof importScripts === 'function') importScripts('./x-policy.js');
 if (typeof importScripts === 'function') importScripts('./rule-builder.js');
 const { findBrowserRule, toBrowserRules } = globalThis.LockyRules;
 
@@ -6,6 +7,8 @@ const FAIL_CLOSED_RULE_ID = 5001;
 let nativePort;
 let connectionGuardReady = Promise.resolve(false);
 let currentRules = [];
+let xProfiles = [];
+let xSearches = [];
 let requestSequence = 0;
 let stateRequestId = null;
 let stateRulesRevision = null;
@@ -117,7 +120,7 @@ function send(type, detail = {}) {
 
 async function syncDynamicRules() {
   await enqueueDnrUpdate(async () => {
-    const browserRules = toBrowserRules(currentRules);
+    const browserRules = toBrowserRules(currentRules, xProfiles);
     const existing = await chrome.declarativeNetRequest.getDynamicRules();
     await chrome.declarativeNetRequest.updateDynamicRules({
       removeRuleIds: existing.map(rule => rule.id),
@@ -148,6 +151,8 @@ function finishStateSync() {
 }
 
 async function handleStatePage(message) {
+  xProfiles = message.allowedXProfiles ?? [];
+  xSearches = message.allowedXSearches ?? [];
   if (message.limit === 0) {
     if (!(await connectionGuardReady)) {
       reportHealthFailure('Locky no pudo activar el bloqueo de emergencia.');
@@ -186,7 +191,7 @@ async function handleStatePage(message) {
 
 async function verifyDynamicRules() {
   try {
-    const expected = toBrowserRules(currentRules);
+    const expected = toBrowserRules(currentRules, xProfiles);
     const installed = await chrome.declarativeNetRequest.getDynamicRules();
     const byId = new Map(installed.map(rule => [rule.id, rule]));
     const matches = installed.length === expected.length && expected.every(rule => {
@@ -273,6 +278,10 @@ function flushPendingNavigations() {
 }
 
 function reportNavigation(details) {
+  const xDecision = globalThis.LockyXPolicy.evaluate(details.url, xProfiles, xSearches);
+  // X has its own in-page gate. Never turn an X policy denial into the
+  // general seven-minute desktop lock, including links opened from Google.
+  if (xDecision) return;
   const matched = findBrowserRule(details.url, currentRules);
   if (!matched) return;
   const key = `${details.tabId}:${details.url}`;
@@ -330,3 +339,14 @@ chrome.alarms.onAlarm.addListener(alarm => {
 ensureRefreshAlarm();
 connectNative();
 refreshState();
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== 'x-policy' || !sender.tab || !globalThis.LockyXPolicy.evaluate(sender.url ?? sender.tab.url)) return;
+  reply({ ready: Boolean(nativePort) && stateRulesRevision !== null && !fetchingState, profiles: xProfiles, searches: xSearches });
+});
+
+chrome.webNavigation.onHistoryStateUpdated.addListener(details => {
+  if (details.frameId === 0 && globalThis.LockyXPolicy.evaluate(details.url)) {
+    chrome.tabs.sendMessage(details.tabId, { type: 'x-route-changed' }).catch(() => {});
+  }
+});

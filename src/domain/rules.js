@@ -1,22 +1,24 @@
+import xPolicy from './x-policy.cjs';
 const WEB_PROTOCOLS = new Set(['http:', 'https:']);
 export const MAX_DYNAMIC_BLOCK_RULES = 5_000;
 export const MAX_PATH_BLOCK_RULES = 1_000;
 export const DOMAIN_HOSTS_PER_DNR_RULE = 100;
 export const PATH_URL_FILTERS_PER_RULE = 4;
 
-export function assertRuleCapacity(existingRules, newRule) {
-  return assertRuleSetCapacity([...existingRules, newRule]);
+export function assertRuleCapacity(existingRules, newRule, allowedXProfiles = []) {
+  return assertRuleSetCapacity([...existingRules, newRule], allowedXProfiles);
 }
 
-export function assertRuleSetCapacity(rules) {
+export function assertRuleSetCapacity(rules, allowedXProfiles = []) {
   const domainHosts = new Set(rules.filter(rule => rule.type === 'domain' && !rule.host?.includes('*')).map(rule => rule.host));
   const patternCount = new Set(rules.filter(rule => rule.type === 'domain' && rule.host?.includes('*')).map(rule => rule.host)).size;
   const pathCount = rules.filter(rule => rule.type === 'path').length;
   if (pathCount > MAX_PATH_BLOCK_RULES) {
     throw new RangeError(`El navegador admite como máximo ${MAX_PATH_BLOCK_RULES.toLocaleString('es-PE')} reglas de ruta.`);
   }
+  const profileAllowRuleCount = allowedXProfiles.length ? 1 : 0;
   const dynamicRuleCount = Math.ceil(domainHosts.size / DOMAIN_HOSTS_PER_DNR_RULE) + patternCount
-    + pathCount * PATH_URL_FILTERS_PER_RULE;
+    + pathCount * PATH_URL_FILTERS_PER_RULE + profileAllowRuleCount;
   if (dynamicRuleCount > MAX_DYNAMIC_BLOCK_RULES) {
     throw new RangeError(`El navegador admite como máximo ${MAX_DYNAMIC_BLOCK_RULES.toLocaleString('es-PE')} reglas dinámicas; reduce la cantidad de dominios o rutas.`);
   }
@@ -89,6 +91,8 @@ export function matchesRule(input, rule) {
   return path === rulePath || path.startsWith(`${rulePath}/`);
 }
 
-export function findMatchingRule(input, rules) {
+export function findMatchingRule(input, rules, allowedXProfiles = [], allowedXSearches = []) {
+  // X denials are handled by the X-specific gate, never by the desktop lock.
+  if (xPolicy.evaluate(input, allowedXProfiles, allowedXSearches)) return null;
   return rules.find(rule => matchesRule(input, rule)) ?? null;
 }

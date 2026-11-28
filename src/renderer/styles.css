@@ -66,12 +66,46 @@ input:focus,select:focus{border-color:#1cd6e8}
 .pending-time{color:#ffc476;font-size:13px;white-space:nowrap}
 .text-button{border:0;background:transparent;color:#ffb19e;padding:8px}
 .empty{margin:0;color:#9bbdca;font-size:14px}
+.x-access-panel{margin-top:24px;padding:28px;border-color:#174452;background:linear-gradient(145deg,#0a1c26,#081720 70%)}
+.x-access-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.x-access-eyebrow{margin:0 0 8px;color:#1bd8ec;font:700 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.18em}
+.x-access-heading h2{margin:0 0 8px}
+.x-access-description{max-width:690px;margin:0;color:#91b7c6;font-size:14px;line-height:1.55}
+.x-access-badge{flex:none;margin-top:4px;padding:7px 11px;border:1px solid #0c6574;border-radius:999px;color:#18d9e9;background:#052a33;font-size:11px;font-weight:700;letter-spacing:.04em}
+.x-access-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:18px;margin-top:22px;align-items:start}
+.x-access-form,.x-list-card{min-width:0;padding:19px;border:1px solid #173b48;border-radius:13px;background:#06131b}
+.x-form-heading,.x-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.x-form-heading h3,.x-list-heading h3{margin:0;color:#dceef4;font:700 16px Bahnschrift,"Segoe UI",sans-serif}
+.x-form-heading>span,.x-list-heading>span{flex:none;padding:5px 8px;border:1px solid #31505b;border-radius:7px;color:#a9c4cd;background:#10232c;font-size:10px;font-weight:700;letter-spacing:.08em}
+.x-access-form label{margin:17px 0 7px}
+.x-access-form textarea{display:block;width:100%;min-height:96px;padding:12px 14px;resize:vertical;color:#e2f2f6;background:#030f16;border:1px solid #174454;border-radius:10px;outline:none;font:14px/1.45 "Segoe UI",Arial,sans-serif}
+.x-access-form textarea::placeholder{color:#667f89}
+.x-access-form textarea:focus{border-color:#1cd6e8;box-shadow:0 0 0 3px #1cd6e822}
+.x-form-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px}
+.x-form-actions>span{max-width:310px;color:#8fb2bf;font-size:12px;line-height:1.45}
+.x-access-form button[type=submit]{flex:none;min-height:42px;padding:0 16px;border:0;border-radius:9px;color:#001117;background:#20d7e9;font-weight:700;box-shadow:0 6px 17px #07cce320}
+.x-access-form button[type=submit]:hover{background:#71ecf5}
+.x-access-form button[type=submit]:focus-visible{outline:2px solid #d8fbff;outline-offset:3px}
+#x-access-message{min-height:18px;margin:10px 0 0;color:#18d9e9;font-size:12px;line-height:1.45}
+.x-access-lists{display:grid;gap:12px}
+.x-list-card{margin:0}
+.x-list-card summary{cursor:pointer;color:#dceef4;font-size:14px;font-weight:700}
+.x-list-card summary:focus-visible{outline:2px solid #20d7e9;outline-offset:4px;border-radius:3px}
+#x-allowed-list{max-height:180px;overflow:auto;margin:13px 0 0;padding:12px;border:1px solid #173b48;border-radius:9px;color:#a9c4cd;background:#030f16;font:12px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.x-list-heading{margin-bottom:12px}
+#x-pending-list{display:grid;gap:8px}
+.x-pending-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:10px 11px;border:1px solid #173b48;border-radius:9px;color:#d9edf4;background:#030f16;font-size:13px;line-height:1.4}
+.x-cancel-button{flex:none;padding:6px 9px;border:1px solid #754a43;border-radius:7px;color:#ffb19e;background:#211513;font-size:11px;font-weight:700}
+.x-cancel-button:hover{border-color:#ff9278;background:#301a16}
+#x-pending-list>.empty{padding:11px;border:1px dashed #254551;border-radius:9px;color:#8fb2bf;font-size:12px}
 .dev-tools{margin-top:25px;color:#8aabb8;font-size:12px}
 .dev-tools summary{cursor:pointer}
 .dev-tools button{padding:8px 12px;border:1px solid #345965;border-radius:8px;background:#102b35;color:#c8ebf3}
 @media(max-width:800px){.app-screen main{padding:32px 24px 65px}.health-list{gap:10px}.health-row{padding:13px}.dashboard-grid{gap:14px}.panel{padding:20px}}
 @media(max-width:650px){.app-screen .topbar{height:72px;padding:0 18px}.brand-logo{width:60px;height:60px}.app-screen main{padding:28px 16px 60px}.hero h1{font-size:37px}.hero p{font-size:16px}.health-list,.dashboard-grid{grid-template-columns:1fr}.health-row{min-height:76px}.dashboard-grid .panel{min-height:0}}
 @media(max-width:650px){.system-protection{align-items:flex-start;flex-direction:column;gap:12px}}
+@media(max-width:800px){.x-access-grid{grid-template-columns:1fr}.x-access-panel{padding:22px}}
+@media(max-width:600px){.x-access-heading{flex-direction:column;gap:12px}.x-form-actions{align-items:stretch;flex-direction:column}.x-form-actions>span{max-width:none}.x-access-form button[type=submit]{width:100%}.x-access-panel{padding:18px}.x-access-form,.x-list-card{padding:15px}}
 
 .lock-screen{display:grid;place-items:center;text-align:center;min-height:100vh;background:radial-gradient(circle at 50% 52%,#082d39 0,#061923 28%,#030b10 68%)}
 .lock-content{width:min(100%,1050px);padding:30px 24px 42px;display:flex;flex-direction:column;align-items:center;transform:translate(var(--lock-center-x,0px),var(--lock-center-y,0px))}

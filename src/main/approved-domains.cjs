@@ -12,7 +12,11 @@ function applyApprovedDomains(state, candidates, checkedAt = Date.now()) {
     });
   }
 
-  const existingDomains = new Set(state.rules
+  const approvedDomains = new Set(domains.keys());
+  const retainedRules = state.rules.filter(rule =>
+    rule.source !== 'preset' || approvedDomains.has(String(rule.host ?? '').toLowerCase()),
+  );
+  const existingDomains = new Set(retainedRules
     .filter(rule => rule.type === 'domain')
     .map(rule => String(rule.host ?? '').toLowerCase()));
   const additions = [...domains.values()]
@@ -25,11 +29,10 @@ function applyApprovedDomains(state, candidates, checkedAt = Date.now()) {
       source: 'preset',
       categories,
     }));
-  const approvedDomains = new Set(domains.keys());
 
   return {
     ...state,
-    rules: additions.length ? [...state.rules, ...additions] : state.rules,
+    rules: additions.length ? [...retainedRules, ...additions] : retainedRules,
     pendingRules: state.pendingRules.filter(rule => rule.type !== 'domain' || !approvedDomains.has(String(rule.host ?? '').toLowerCase())),
     candidateList: [],
     candidateListApproved: true,

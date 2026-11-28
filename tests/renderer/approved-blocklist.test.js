@@ -8,7 +8,7 @@ class Element {
     this.children = [];
     this.textContent = '';
     this.hidden = false;
-    this.classList = { toggle() {} };
+    this.classList = { toggle() {}, add() {}, remove() {} };
   }
 
   append(...children) { this.children.push(...children); }
@@ -25,6 +25,8 @@ test('approved initial domains show protection without an approval action', asyn
   const ids = [
     'rule-form', 'rule-type', 'rule-value', 'form-error', 'pending-list',
     'browser-health', 'status', 'simulate',
+    'dns-status', 'dns-badge', 'toggle-pending-rules', 'pending-summary',
+    'x-access-form', 'x-access-kind', 'x-access-value', 'x-access-message', 'x-allowed-list', 'x-pending-list',
   ];
   const elements = new Map(ids.map(id => [`#${id}`, new Element()]));
   elements.get('#rule-type').value = 'domain';
@@ -47,6 +49,7 @@ test('approved initial domains show protection without an approval action', asyn
       locky: {
         getState: async () => state,
         isPackaged: async () => true,
+        getDnsProtectionStatus: async () => ({ supported: true, running: true }),
         onStateChanged: callback => { stateChanged = callback; },
       },
     },
