@@ -88,6 +88,7 @@ async function startExtension({
         },
         onInstalled: event(),
         onStartup: event(),
+        onMessage: event(),
       },
       alarms: {
         async get(name) { return scheduledAlarms.get(name); },
@@ -116,12 +117,13 @@ async function startExtension({
           sessionRules.push(...addRules);
         },
       },
-      webNavigation: { onBeforeNavigate: event(), onErrorOccurred: event() },
+      webNavigation: { onBeforeNavigate: event(), onErrorOccurred: event(), onHistoryStateUpdated: event() },
   };
   context[browserFamily === 'firefox' ? 'browser' : 'chrome'] = browserApi;
   const vmContext = vm.createContext(context);
   const extensionDirectory = path.join(projectRoot, 'extensions', browserFamily === 'firefox' ? 'firefox' : 'chromium');
   if (browserFamily === 'firefox') {
+    vm.runInContext(await readFile(path.join(extensionDirectory, 'x-policy.js'), 'utf8'), vmContext);
     const rulesSource = await readFile(path.join(extensionDirectory, 'rule-builder.js'), 'utf8');
     vm.runInContext(rulesSource, vmContext);
   } else {
@@ -171,7 +173,7 @@ const blockedRule = [
     { id: 'rule-1', type: 'domain', host: 'blocked.example', path: '/' },
   ];
 
-function assertBlockedNavigation(extension) {
+async function assertBlockedNavigation(extension) {
   assert.equal(extension.sessionRules.length, 0, 'successful state sync releases the fail-closed rule');
   assert.deepEqual(JSON.parse(JSON.stringify(extension.dynamicRules)), [{
     id: 1,
@@ -184,6 +186,7 @@ function assertBlockedNavigation(extension) {
   assert.equal(extension.nativeMessages.some(message => message.type === 'blocked'), false);
 
   extension.webNavigation.onBeforeNavigate.emit({ frameId: 0, tabId: 1, url: 'https://blocked.example/path' });
+  await flushMicrotasks();
   assert.equal(extension.nativeMessages.some(message => message.type === 'blocked' && message.url === 'https://blocked.example/path'), true);
 }
 
@@ -192,7 +195,7 @@ test('Chrome worker syncs a DNR block rule and reports blocked navigation', asyn
     browserFamily: 'chrome', rules: blockedRule,
     userAgent: 'Mozilla/5.0 Chrome/155.0.0.0 Safari/537.36',
   });
-  assertBlockedNavigation(extension);
+  await assertBlockedNavigation(extension);
   assert.equal(extension.nativeMessages.some(message => message.type === 'health' && message.browserFamily === 'chrome' && message.ok), true);
 });
 
@@ -347,7 +350,7 @@ test('Chromium worker identifies Brave and Edge while syncing the same rule cont
   for (const variant of variants) {
     await t.test(variant.name, async () => {
       const extension = await startExtension({ ...variant, rules: blockedRule });
-      assertBlockedNavigation(extension);
+      await assertBlockedNavigation(extension);
       assert.equal(extension.nativeMessages.some(message => message.type === 'health' && message.browserFamily === variant.browserFamily && message.ok), true);
     });
   }
@@ -358,7 +361,7 @@ test('Firefox worker syncs a DNR block rule and reports blocked navigation', asy
     browserFamily: 'firefox', rules: blockedRule,
     userAgent: 'Mozilla/5.0 Firefox/128.0',
   });
-  assertBlockedNavigation(extension);
+  await assertBlockedNavigation(extension);
   assert.equal(extension.nativeMessages.some(message => message.type === 'health' && message.browserFamily === 'firefox' && message.ok), true);
 });
 
@@ -375,6 +378,7 @@ test('Firefox reports a prohibited page when DNR surfaces the block as a navigat
     url: 'https://allowed.example/blocked/post/1',
     error: 'NS_ERROR_ABORT',
   });
+  await flushMicrotasks();
 
   assert.equal(extension.nativeMessages.some(message => (
     message.type === 'blocked' && message.url === 'https://allowed.example/blocked/post/1'

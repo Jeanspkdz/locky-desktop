@@ -8,8 +8,8 @@ const { applyApprovedDomains } = require('../../src/main/approved-domains.cjs');
 
 test('the bundled initial blocklist is consolidated as approved rules at startup', async () => {
   const { candidates } = await getCandidates();
-  assert.equal(candidates.length, 133);
-  assert.equal(new Set(candidates.map(candidate => candidate.domain)).size, 133);
+  assert.equal(candidates.length, 134);
+  assert.equal(new Set(candidates.map(candidate => candidate.domain)).size, 134);
   assert.equal(candidates.length, ADULT_CANDIDATES.length + GAMBLING_CANDIDATES.length + COMIC_DOMAIN_PATTERNS.length + SOCIAL_CANDIDATES.length);
   assert.deepEqual(SOCIAL_CANDIDATES, ['instagram.com', 'tiktok.com']);
   assert.equal(GAMBLING_CANDIDATES.length, 6);
@@ -23,7 +23,7 @@ test('the bundled initial blocklist is consolidated as approved rules at startup
   };
   const started = applyApprovedDomains(initial, candidates, 1234);
 
-  assert.equal(started.rules.length, 133);
+  assert.equal(started.rules.length, 134);
   assert.ok(started.rules.every(rule => rule.source === 'preset' && rule.type === 'domain'));
   assert.deepEqual(started.candidateList, []);
   assert.equal(started.candidateListApproved, true);
@@ -50,7 +50,7 @@ test('previously approved initial domains remain active without reappearing as p
 
   const started = applyApprovedDomains(previous, candidates, 5678);
 
-  assert.equal(started.rules.length, 133);
+  assert.equal(started.rules.length, 134);
   assert.deepEqual(started.rules, existingRules);
   assert.deepEqual(started.candidateList, []);
   assert.equal(started.candidateListApproved, true);

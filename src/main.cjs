@@ -245,10 +245,10 @@ async function checkTimers() {
       await saveAndPublish({ ...state, browserHealth });
     }
     const nowMono = performance.now();
-    for (const [family] of browserRuntime) {
+    for (const family of new Set([...browserRuntime.keys(), ...Object.keys(state.browserHealth)])) {
       if (detectedFamilies.includes(family)) continue;
       browserRuntime.delete(family);
-      if (state.browserHealth[family]?.status !== 'idle' && state.browserHealth[family]?.status !== 'repair') {
+      if (state.browserHealth[family]?.status !== 'idle') {
         await saveAndPublish({ ...state, browserHealth: { ...state.browserHealth, [family]: { status: 'idle' } } });
       }
     }

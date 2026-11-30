@@ -722,7 +722,7 @@ async function waitForAllowedRoute(browser, fixturePort, fixtureLog) {
   }
 }
 
-async function inspectRepairUi(appDevTools, family) {
+async function inspectClosedBrowserUi(appDevTools, family) {
   const targets = await listAppTargets(appDevTools.port);
   const settingsTarget = targets.find(target => target.type === 'page' && target.title === 'Locky Desktop');
   assert(settingsTarget, 'The isolated Locky settings window is not available for repair verification.');
@@ -730,13 +730,13 @@ async function inspectRepairUi(appDevTools, family) {
   try {
     await page.send('Runtime.enable');
     const result = await page.send('Runtime.evaluate', {
-      expression: `JSON.stringify({status:document.querySelector('#status')?.textContent,health:document.querySelector('#browser-health')?.innerText})`,
+      expression: `JSON.stringify({status:document.querySelector('#status')?.textContent,rows:[...document.querySelectorAll('#browser-health article')].map(row=>({name:row.querySelector('strong')?.textContent,status:row.querySelector('div > span')?.textContent}))})`,
       returnByValue: true,
     });
     const ui = JSON.parse(result.result.value);
-    assert(ui.status.includes('Reparación necesaria'), 'Locky did not show a repair status in settings.');
-    assert(ui.health.includes(family === 'chrome' ? 'Chrome' : family), 'The repair status is not attached to the missing browser.');
-    assert(ui.health.includes('Reparación necesaria'), 'The browser row does not explain how to repair the missing extension.');
+    assert(!ui.status.includes('Reparación necesaria'), 'Locky retained a repair status after closing the browser.');
+    const row = ui.rows.find(row => row.name.toLowerCase() === family);
+    nodeAssert.equal(row?.status, 'Se comprobará al abrirlo', `${family} retained an alert after closing.`);
   } finally {
     page.close();
   }
@@ -1179,16 +1179,19 @@ async function run() {
       return state?.browserHealth?.chrome?.status === 'repair' && state.browserHealth.chrome.reason === 'missing' ? state : null;
     }, 45_000);
     await waitFor('the extensionless Chrome test process to close', () => missingBrowser.process.exitCode !== null || missingBrowser.process.signalCode !== null, 15_000);
+    await waitFor('closed Chrome to return to idle after repair', async () => (
+      (await readState(statePath))?.browserHealth?.chrome?.status === 'idle'
+    ), 10_000);
     for (const browser of healthyOthers) {
       nodeAssert.equal(browser.process.exitCode, null, `${browser.spec.label} closed after Chrome integration failure.`);
       nodeAssert.equal(browser.process.signalCode, null, `${browser.spec.label} was signaled after Chrome integration failure.`);
     }
-    await inspectRepairUi(appDevTools, 'chrome');
+    await inspectClosedBrowserUi(appDevTools, 'chrome');
     nodeAssert.equal(repairState.browserHealth.chrome.reason, 'missing');
     assertPreexistingBrowserWindowsUnchanged(preexistingBrowserWindows, scopePath);
     log(`missing-extension repair closed only the scoped Chrome test profile; ${healthyOthers.map(browser => browser.spec.label).join(' and ')} remained open`);
     log('pre-existing browser windows and PIDs remained outside test scope after repair');
-    log('settings showed a browser-specific repair instruction');
+    log('settings showed Chrome will be checked on reopening after safety closure');
     log('PASS: installed-browser lifecycle smoke completed');
   } catch (error) {
     const failedState = await readState(statePath);

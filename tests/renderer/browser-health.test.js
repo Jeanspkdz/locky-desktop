@@ -8,7 +8,7 @@ class Element {
     this.children = [];
     this.textContent = '';
     this.className = '';
-    this.classList = { toggle() {} };
+    this.classList = { toggle() {}, add() {}, remove() {} };
   }
 
   append(...children) { this.children.push(...children); }
@@ -40,6 +40,7 @@ test('Brave overlay failures display a permission-level hint in the settings UI'
     window: {
       locky: {
         getState: async () => state,
+        getDnsProtectionStatus: async () => ({ running: true, supported: true }),
         isPackaged: async () => true,
         onStateChanged: callback => { stateChanged = callback; },
       },
